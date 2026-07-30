@@ -76,6 +76,11 @@ EXTRA_STRATEGIES = [
     ("Session_Breakout", session_breakout.build_signal, True),
 ]
 
+# PAUSED 2026-07-22 (user request). Live on/off switch, same pattern as
+# SCAN_TIMEFRAMES for SMC -- _scan_ema_cross_retest() itself is
+# untouched, run_cycle() just skips calling it when False.
+EMA_CROSS_RETEST_ENABLED = False
+
 
 LOG_FILE = "scanner.log"
 
@@ -389,7 +394,8 @@ def run_cycle(executor, router, timeframes, last_seen, last_seen_extra, last_see
         _scan_smc_timeframe(label, candles, executor, router, macro, last_seen)
 
     _scan_extra_strategies(executor, router, last_seen_extra)
-    _scan_ema_cross_retest(executor, router, last_seen_ema_cross)
+    if EMA_CROSS_RETEST_ENABLED:
+        _scan_ema_cross_retest(executor, router, last_seen_ema_cross)
 
     # FIXED: every _log() call above is conditional on something
     # actually happening (a signal, a closed trade, an error). The ONLY
@@ -425,10 +431,12 @@ def run(poll_interval=None, router=None, executor=None, timeframes=None):
       found to systematically filter out the strongest continuations;
       fixed to enter immediately instead). Runs on its own M5/M15 fetch,
       independent of SMC's SCAN_TIMEFRAMES (see _scan_extra_strategies).
-    - EMA 20/50 Cross-Retest -- asymmetric entry (3rd retest for longs,
-      1st for shorts), close-confirmed-only exit. Backtested across
-      M3/M5/M15/M30/H1; only M5 was profitable with the pure close-only
-      exit as specified, so it runs M5-only here (see
+    - EMA 20/50 Cross-Retest -- PAUSED 2026-07-22 (user request; see
+      EMA_CROSS_RETEST_ENABLED, a live on/off switch same as SMC's
+      SCAN_TIMEFRAMES). When enabled: asymmetric entry (3rd retest for
+      longs, 1st for shorts), close-confirmed-only exit. Backtested
+      across M3/M5/M15/M30/H1; only M5 was profitable with the pure
+      close-only exit as specified, so it runs M5-only (see
       _scan_ema_cross_retest). Self-manages its own trades -- excluded
       from refresh_open_trades()'s standard wick-based SL/TP check (see
       SELF_MANAGED_STRATEGIES in execution_engine.py), since that would
@@ -459,10 +467,11 @@ def run(poll_interval=None, router=None, executor=None, timeframes=None):
     last_seen_ema_cross = {}
 
     smc_status = list(timeframes.keys()) if timeframes else "PAUSED"
+    ema_cross_status = f"{ema_cross_retest.STRATEGY_NAME} (M5)" if EMA_CROSS_RETEST_ENABLED else f"{ema_cross_retest.STRATEGY_NAME} PAUSED"
     _log(
         f"TradeCopilot Scanner started -- polling every {interval}s. "
         f"SMC across {smc_status}, plus {[s[0] for s in EXTRA_STRATEGIES]} "
-        f"and {ema_cross_retest.STRATEGY_NAME} (M5) (XAUUSD)"
+        f"and {ema_cross_status} (XAUUSD)"
     )
 
     while True:
